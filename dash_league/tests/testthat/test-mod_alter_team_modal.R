@@ -58,12 +58,12 @@ test_that("an add with FA unticked uses the full player list", {
     {
       trigger(1L)
       session$setInputs(
-        add_or_exclude = TRUE,
         free_agent_filter = FALSE,
         action_date = Sys.Date(),
-        player = "2"
+        player_add = "2"
       )
       session$setInputs(proceed = 1)
+      later::run_now()
 
       expect_equal(names(rv_alter_team()), "add-Rival Guy")
       expect_equal(rv_alter_team()[["add-Rival Guy"]]$player_id, 2L)
@@ -92,23 +92,24 @@ test_that("an add with FA ticked keeps the free-agent list", {
     {
       trigger(1L)
       session$setInputs(
-        add_or_exclude = TRUE,
         free_agent_filter = TRUE,
         action_date = Sys.Date(),
-        player = "1"
+        player_add = "1"
       )
       session$setInputs(proceed = 1)
+      later::run_now()
 
       expect_equal(names(rv_alter_team()), "add-FA One")
     }
   )
 })
 
-test_that("several players can be added or excluded in one go", {
+test_that("an add and an exclude commit in one step with one date", {
+  action_date <- as.Date("2026-01-02")
   rv_alter_team <- reactiveVal(list())
   modal_vals <- reactiveValues(
-    ui_date = Sys.Date(),
-    mup_end_date = Sys.Date() + 6,
+    ui_date = action_date,
+    mup_end_date = action_date + 6,
     free_agents = c("FA One" = 1L),
     all_players = c("FA One" = 1L, "Rival Guy" = 2L),
     roster = c("Mine" = 3L, "Other" = 4L)
@@ -125,23 +126,187 @@ test_that("several players can be added or excluded in one go", {
     {
       trigger(1L)
       session$setInputs(
-        add_or_exclude = TRUE,
         free_agent_filter = FALSE,
-        action_date = Sys.Date(),
-        player = c("1", "2")
+        action_date = action_date,
+        player_add = c("1", "2"),
+        player_ex = c("3", "4")
       )
       session$setInputs(proceed = 1)
-
-      expect_setequal(names(rv_alter_team()), c("add-FA One", "add-Rival Guy"))
-
-      session$setInputs(add_or_exclude = FALSE)
-      session$setInputs(player = c("3", "4"))
-      session$setInputs(proceed = 2)
+      later::run_now()
 
       expect_setequal(
         names(rv_alter_team()),
         c("add-FA One", "add-Rival Guy", "ex-Mine", "ex-Other")
       )
+      expect_true(all(map_chr(rv_alter_team(), "action_date") == as.character(action_date)))
+    }
+  )
+})
+
+test_that("an add commits without an exclude", {
+  rv_alter_team <- reactiveVal(list())
+  modal_vals <- reactiveValues(
+    ui_date = Sys.Date(),
+    mup_end_date = Sys.Date() + 6,
+    free_agents = c("FA One" = 1L),
+    all_players = c("FA One" = 1L, "Rival Guy" = 2L),
+    roster = c("Mine" = 3L)
+  )
+  trigger <- reactiveVal(0L)
+
+  testServer(
+    mod_modal_alter_team_server,
+    args = list(
+      rv_alter_team = rv_alter_team,
+      rv_alter_team_modal_vals = modal_vals,
+      rv_alter_team_trigger = trigger
+    ),
+    {
+      trigger(1L)
+      session$setInputs(
+        free_agent_filter = TRUE,
+        action_date = Sys.Date(),
+        player_add = "1",
+        player_ex = character(0)
+      )
+      session$setInputs(proceed = 1)
+      later::run_now()
+
+      expect_equal(names(rv_alter_team()), "add-FA One")
+    }
+  )
+})
+
+test_that("an exclude commits without an add", {
+  rv_alter_team <- reactiveVal(list())
+  modal_vals <- reactiveValues(
+    ui_date = Sys.Date(),
+    mup_end_date = Sys.Date() + 6,
+    free_agents = c("FA One" = 1L),
+    all_players = c("FA One" = 1L, "Rival Guy" = 2L),
+    roster = c("Mine" = 3L)
+  )
+  trigger <- reactiveVal(0L)
+
+  testServer(
+    mod_modal_alter_team_server,
+    args = list(
+      rv_alter_team = rv_alter_team,
+      rv_alter_team_modal_vals = modal_vals,
+      rv_alter_team_trigger = trigger
+    ),
+    {
+      trigger(1L)
+      session$setInputs(
+        free_agent_filter = FALSE,
+        action_date = Sys.Date(),
+        player_add = character(0),
+        player_ex = "3"
+      )
+      session$setInputs(proceed = 1)
+      later::run_now()
+
+      expect_equal(names(rv_alter_team()), "ex-Mine")
+    }
+  )
+})
+
+test_that("a commit with neither column populated is rejected", {
+  rv_alter_team <- reactiveVal(list())
+  modal_vals <- reactiveValues(
+    ui_date = Sys.Date(),
+    mup_end_date = Sys.Date() + 6,
+    free_agents = c("FA One" = 1L),
+    all_players = c("FA One" = 1L, "Rival Guy" = 2L),
+    roster = c("Mine" = 3L)
+  )
+  trigger <- reactiveVal(0L)
+
+  testServer(
+    mod_modal_alter_team_server,
+    args = list(
+      rv_alter_team = rv_alter_team,
+      rv_alter_team_modal_vals = modal_vals,
+      rv_alter_team_trigger = trigger
+    ),
+    {
+      trigger(1L)
+      session$setInputs(
+        free_agent_filter = TRUE,
+        action_date = Sys.Date(),
+        player_add = character(0),
+        player_ex = character(0)
+      )
+      session$setInputs(proceed = 1)
+      later::run_now()
+
+      expect_length(rv_alter_team(), 0)
+    }
+  )
+})
+
+test_that("unknown selections are rejected without committing", {
+  rv_alter_team <- reactiveVal(list())
+  modal_vals <- reactiveValues(
+    ui_date = Sys.Date(),
+    mup_end_date = Sys.Date() + 6,
+    free_agents = c("FA One" = 1L),
+    all_players = c("FA One" = 1L, "Rival Guy" = 2L),
+    roster = c("Mine" = 3L)
+  )
+  trigger <- reactiveVal(0L)
+
+  testServer(
+    mod_modal_alter_team_server,
+    args = list(
+      rv_alter_team = rv_alter_team,
+      rv_alter_team_modal_vals = modal_vals,
+      rv_alter_team_trigger = trigger
+    ),
+    {
+      trigger(1L)
+      session$setInputs(
+        free_agent_filter = TRUE,
+        action_date = Sys.Date(),
+        player_add = "999"
+      )
+      session$setInputs(proceed = 1)
+      later::run_now()
+
+      expect_length(rv_alter_team(), 0)
+    }
+  )
+})
+
+test_that("a commit without a date is rejected", {
+  rv_alter_team <- reactiveVal(list())
+  modal_vals <- reactiveValues(
+    ui_date = Sys.Date(),
+    mup_end_date = Sys.Date() + 6,
+    free_agents = c("FA One" = 1L),
+    all_players = c("FA One" = 1L, "Rival Guy" = 2L),
+    roster = c("Mine" = 3L)
+  )
+  trigger <- reactiveVal(0L)
+
+  testServer(
+    mod_modal_alter_team_server,
+    args = list(
+      rv_alter_team = rv_alter_team,
+      rv_alter_team_modal_vals = modal_vals,
+      rv_alter_team_trigger = trigger
+    ),
+    {
+      trigger(1L)
+      session$setInputs(
+        free_agent_filter = TRUE,
+        action_date = character(0),
+        player_add = "1"
+      )
+      session$setInputs(proceed = 1)
+      later::run_now()
+
+      expect_length(rv_alter_team(), 0)
     }
   )
 })
