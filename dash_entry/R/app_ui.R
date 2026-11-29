@@ -126,7 +126,7 @@ login_modal <- function() {
 #' League chooser modal, matching the league dashboard's switch modal
 #'
 #' @noRd
-league_chooser_modal <- function(leagues, current = NULL) {
+league_chooser_modal <- function(leagues, current = NULL, easy_close = TRUE) {
   choices <- stats::setNames(
     paste(leagues$platform, leagues$league_id, sep = ":"),
     leagues$league_name
@@ -158,7 +158,7 @@ league_chooser_modal <- function(leagues, current = NULL) {
       )
     ),
     size = "m",
-    easyClose = TRUE
+    easyClose = easy_close
   )
 }
 

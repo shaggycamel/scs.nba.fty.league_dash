@@ -68,7 +68,7 @@ app_server <- function(input, output, session) {
         league_id = as.integer(df$league_id[[1]])
       )
     } else if (nrow(df) > 1L) {
-      showModal(league_chooser_modal(df, current_league_value()))
+      showModal(league_chooser_modal(df, current_league_value(), easy_close = FALSE))
     }
   })
 
