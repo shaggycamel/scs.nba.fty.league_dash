@@ -36,10 +36,10 @@ details_forecast_log <- function() {
 details_injury_forecast <- function() {
   list(
     LAL = tibble(
-      team = "LAL",
-      opponent = "BOS",
-      game_date = as.Date("2026-12-01"),
-      player_names = "Dee (80%)"
+      team = c("LAL", "LAL"),
+      opponent = c("BOS", "NYK"),
+      game_date = as.Date(c("2026-12-01", "2026-12-03")),
+      player_names = c("Dee (80%)", "Eve (70%)")
     )
   )
 }
@@ -82,15 +82,18 @@ test_that("game logs carry fantasy points only in points leagues", {
   points <- player_game_log_data(1L, c("pts", "ast"), details_weights(), is_points_league = TRUE)
   expect_equal(
     names(points),
-    c("game_date", "opponent", "fty_pts", "min", "pts", "ast", "predicted")
+    c("game_date", "opponent", "fty_pts", "min", "pts", "ast", "predicted", "next_game")
   )
   expect_equal(points$fty_pts, c(8, 28))
 
   category <- player_game_log_data(1L, c("pts", "ast"), details_weights(), is_points_league = FALSE)
-  expect_equal(names(category), c("game_date", "opponent", "min", "pts", "ast", "predicted"))
+  expect_equal(
+    names(category),
+    c("game_date", "opponent", "min", "pts", "ast", "predicted", "next_game")
+  )
 })
 
-test_that("future game log rows come first and are flagged", {
+test_that("game log rows sort by date descending and flag the next game", {
   local_pkg_data(
     ls_player_game_log = list("1" = details_game_log()),
     ls_player_forecast_log = list("1" = details_forecast_log())
@@ -100,10 +103,11 @@ test_that("future game log rows come first and are flagged", {
 
   expect_equal(
     out$game_date,
-    as.Date(c("2026-11-25", "2026-11-27", "2026-11-01", "2026-10-30"))
+    as.Date(c("2026-11-27", "2026-11-25", "2026-11-01", "2026-10-30"))
   )
   expect_equal(out$predicted, c(TRUE, TRUE, FALSE, FALSE))
-  expect_equal(out$fty_pts[1], 22)
+  expect_equal(out$next_game, c(FALSE, TRUE, FALSE, FALSE))
+  expect_equal(out$fty_pts[1], 32)
 })
 
 test_that("future game log rows are rounded to whole numbers", {
@@ -117,10 +121,10 @@ test_that("future game log rows are rounded to whole numbers", {
 
   out <- player_game_log_data(1L, c("pts", "ast", "tov"), details_weights(), is_points_league = TRUE)
 
-  expect_equal(out$min[1:2], c(28, 30))
-  expect_equal(out$pts[1:2], c(19, 23))
-  expect_equal(out$ast[1:2], c(4, 6))
-  expect_equal(out$tov[1:2], c(2, 1))
+  expect_equal(out$min[1:2], c(30, 28))
+  expect_equal(out$pts[1:2], c(23, 19))
+  expect_equal(out$ast[1:2], c(6, 4))
+  expect_equal(out$tov[1:2], c(1, 2))
   expect_true(all(out$fty_pts[1:2] == round(out$fty_pts[1:2])))
 })
 
@@ -146,10 +150,11 @@ test_that("future injury rows are prepended and flagged", {
 
   out <- team_injury_data("7", "LAL")
 
-  expect_equal(nrow(out), 3)
-  expect_equal(out$game_date[1], as.Date("2026-12-01"))
-  expect_equal(out$player_names[1], "Dee (80%)")
-  expect_equal(out$predicted, c(TRUE, FALSE, FALSE))
+  expect_equal(nrow(out), 4)
+  expect_equal(out$game_date[1:2], as.Date(c("2026-12-01", "2026-12-03")))
+  expect_equal(out$player_names[1:2], c("Dee (80%)", "Eve (70%)"))
+  expect_equal(out$predicted, c(TRUE, TRUE, FALSE, FALSE))
+  expect_equal(out$next_game, c(TRUE, FALSE, FALSE, FALSE))
 })
 
 test_that("the next-game window uses the 7-day injury history", {
@@ -206,7 +211,7 @@ test_that("predicted detail rows are highlighted", {
     ls_player_game_log = list("1" = details_game_log()),
     ls_player_forecast_log = list("1" = details_forecast_log()),
     ls_injuries = details_injuries(),
-    ls_injury_forecast = list()
+    ls_injury_forecast = details_injury_forecast()
   )
 
   html <- render_details(
@@ -221,6 +226,7 @@ test_that("predicted detail rows are highlighted", {
   )
 
   expect_match(html, "#f1e78e", fixed = TRUE)
+  expect_match(html, "#faf3d1", fixed = TRUE)
 })
 
 test_that("an expanded row falls back to text when a player or injury list is missing", {

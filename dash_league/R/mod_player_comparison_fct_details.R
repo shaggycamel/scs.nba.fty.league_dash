@@ -1,3 +1,7 @@
+PREDICTED_NEXT_GAME_BG <- "#f1e78e"
+PREDICTED_FUTURE_GAME_BG <- "#faf3d1"
+
+
 player_game_log_data <- function(player_id, cats, cat_weights, is_points_league) {
   empty_log <- tibble(
     game_date = as.Date(character()),
@@ -6,14 +10,21 @@ player_game_log_data <- function(player_id, cats, cat_weights, is_points_league)
   )
 
   future_log <- pluck(ls_player_forecast_log, as.character(player_id), .default = empty_log) |>
-    mutate(predicted = TRUE) |>
-    arrange(game_date)
+    mutate(predicted = TRUE)
+
+  if (nrow(future_log) > 0) {
+    future_log <- future_log |>
+      mutate(next_game = game_date == min(game_date))
+  } else {
+    future_log <- future_log |>
+      mutate(next_game = FALSE)
+  }
 
   history <- pluck(ls_player_game_log, as.character(player_id), .default = empty_log) |>
-    mutate(predicted = FALSE) |>
-    arrange(desc(game_date))
+    mutate(predicted = FALSE, next_game = FALSE)
 
   df_log <- bind_rows(future_log, history) |>
+    arrange(desc(game_date)) |>
     mutate(across(any_of(c("min", cats)), \(x) if_else(predicted, round(x), x)))
 
   if (is_points_league) {
@@ -22,7 +33,7 @@ player_game_log_data <- function(player_id, cats, cat_weights, is_points_league)
   }
 
   df_log |>
-    select(game_date, opponent, any_of("fty_pts"), min, any_of(cats), predicted)
+    select(game_date, opponent, any_of("fty_pts"), min, any_of(cats), predicted, next_game)
 }
 
 
@@ -36,12 +47,20 @@ team_injury_data <- function(window, team) {
 
   history <- pluck(ls_injuries, as.character(window), as.character(team), .default = empty_injury) |>
     filter(game_date <= cur_date) |>
-    mutate(predicted = FALSE) |>
+    mutate(predicted = FALSE, next_game = FALSE) |>
     arrange(desc(game_date))
 
   future <- pluck(ls_injury_forecast, as.character(team), .default = empty_injury) |>
     mutate(predicted = TRUE) |>
     arrange(game_date)
+
+  if (nrow(future) > 0) {
+    future <- future |>
+      mutate(next_game = game_date == min(game_date))
+  } else {
+    future <- future |>
+      mutate(next_game = FALSE)
+  }
 
   bind_rows(future, history)
 }
@@ -75,6 +94,9 @@ details_table <- function(df, empty_text) {
   if ("predicted" %in% names(df)) {
     columns$predicted <- colDef(show = FALSE)
   }
+  if ("next_game" %in% names(df)) {
+    columns$next_game <- colDef(show = FALSE)
+  }
 
   reactable(
     df,
@@ -88,8 +110,10 @@ details_table <- function(df, empty_text) {
     ),
     columns = if (length(columns) == 0) NULL else columns,
     rowStyle = function(index) {
-      if ("predicted" %in% names(df) && isTRUE(df$predicted[index])) {
-        list(background = "#f1e78e")
+      if ("next_game" %in% names(df) && isTRUE(df$next_game[index])) {
+        list(background = PREDICTED_NEXT_GAME_BG)
+      } else if ("predicted" %in% names(df) && isTRUE(df$predicted[index])) {
+        list(background = PREDICTED_FUTURE_GAME_BG)
       }
     }
   )
