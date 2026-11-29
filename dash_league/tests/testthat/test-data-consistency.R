@@ -94,6 +94,22 @@ test_that("player comparison has one row per player", {
   expect_true(all(duplicate_counts == 0L))
 })
 
+test_that("prediction windows keep every player from the 7-day window", {
+  pkg <- as.environment("package:league")
+  skip_if_not(rlang::env_has(pkg, "dfs_player_comparison"), "package data not built")
+
+  comparisons <- pkg[["dfs_player_comparison"]]
+
+  for (lg in names(comparisons)) {
+    ids <- comparisons[[lg]][["7"]]$player_id
+    expect_setequal(comparisons[[lg]][["predicted"]]$player_id, ids)
+
+    if ("next" %in% names(comparisons[[lg]])) {
+      expect_setequal(comparisons[[lg]][["next"]]$player_id, ids)
+    }
+  }
+})
+
 test_that("player comparison includes every scored league category", {
   pkg <- as.environment("package:league")
   needed <- c("dfs_player_comparison", "ls_lo_lg_cats")

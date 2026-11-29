@@ -1,16 +1,36 @@
 # Player Comparison ------------------------------------------------------
 
-df_stat_forecast <-
+df_stat_forecast_games <-
   tbl(db_con, I("mod.player_stat_forecast_vw")) |>
   filter(season == cur_season, game_date >= cur_date) |>
-  select(player_id, minutes_if_plays, starts_with("pred_")) |>
+  select(
+    player_id,
+    game_id,
+    game_date,
+    opponent,
+    prediction_date,
+    minutes_if_plays,
+    starts_with("pred_")
+  ) |>
   as_tibble() |>
-  mutate(player_id = as.integer(player_id)) |>
+  mutate(player_id = as.integer(player_id), game_id = as.integer(game_id)) |>
+  latest_forecast_per_game()
+
+df_stat_forecast <-
+  df_stat_forecast_games |>
   forecast_box_score_stats() |>
   summarise(
     across(c(min, all_of(names(forecast_stat_map))), \(x) mean(x, na.rm = TRUE)),
     .by = player_id
   )
+
+df_stat_forecast_next <-
+  df_stat_forecast_games |>
+  next_game_forecast() |>
+  forecast_box_score_stats()
+
+ls_player_forecast_log <- df_stat_forecast_games |>
+  player_forecast_log()
 
 
 comparison_input <- function(stats, cur_season, cur_date) {
@@ -29,7 +49,7 @@ comparison_input <- function(stats, cur_season, cur_date) {
 }
 
 
-build_comparison <- function(df_inr, stat_weights, free_agents, lg) {
+build_comparison <- function(df_inr, stat_weights, free_agents, lg, forecast_ids = NULL) {
   # Shooting z-scores come from the raw counts: rescaling fgm/fga/ftm/fta first
   # would change the percentages and attempt weights they are built from.
   df_compare <- df_inr |> calc_z_pcts()
@@ -68,9 +88,11 @@ build_comparison <- function(df_inr, stat_weights, free_agents, lg) {
           mutate(performance = "Weak At")
       )
     })() |>
-    mutate(stat_value = paste0(stat, " (", round(value, 2), ")")) |>
+    mutate(
+      stat_value = if_else(is.na(value), NA_character_, paste0(stat, " (", round(value, 2), ")"))
+    ) |>
     summarise(
-      stat_value = paste(stat_value, collapse = "\n"),
+      stat_value = paste(na.omit(stat_value), collapse = "\n"),
       .by = c(player_id, player_name, team, inj_status, inj_status_pred, performance)
     ) |>
     pivot_wider(names_from = performance, values_from = stat_value) |>
@@ -81,10 +103,17 @@ build_comparison <- function(df_inr, stat_weights, free_agents, lg) {
     ) |>
     (\(df) {
       if (any(!is.na(stat_weights$points))) {
-        df |>
+        df <- df |>
           mutate(
             fty_pts = calc_fty_points(pick(any_of(stat_weights$nba_category)), stat_weights)
           )
+
+        if (!is.null(forecast_ids)) {
+          df <- df |>
+            mutate(fty_pts = if_else(player_id %in% forecast_ids, fty_pts, NA_real_))
+        }
+
+        df
       } else {
         df
       }
@@ -116,15 +145,24 @@ dfs_player_comparison <- map(set_names(as.character(unique(df_fty_base$league_id
       build_comparison(stat_weights, free_agents, lg)
   })
 
-  predicted <- comparison_input(dfs_rolling_stats[["7"]], cur_season, cur_date) |>
-    rows_update(df_stat_forecast, by = "player_id") |>
-    mutate(inj_status = inj_status_pred) |>
-    build_comparison(stat_weights, free_agents, lg)
+  recent <- comparison_input(dfs_rolling_stats[["7"]], cur_season, cur_date)
 
-  c(windows, list(predicted = predicted))
+  predicted <- recent |>
+    rows_update(df_stat_forecast, by = "player_id") |>
+    blank_non_forecast_stats(df_stat_forecast$player_id) |>
+    mutate(inj_status = inj_status_pred) |>
+    build_comparison(stat_weights, free_agents, lg, forecast_ids = df_stat_forecast$player_id)
+
+  next_game <- recent |>
+    rows_update(df_stat_forecast_next, by = "player_id") |>
+    blank_non_forecast_stats(df_stat_forecast_next$player_id) |>
+    mutate(inj_status = inj_status_pred) |>
+    build_comparison(stat_weights, free_agents, lg, forecast_ids = df_stat_forecast_next$player_id)
+
+  c(windows, list(predicted = predicted), set_names(list(next_game), "next"))
 })
 
 
 # Write data -------------------------------------------------------------
 
-usethis::use_data(dfs_player_comparison, overwrite = TRUE)
+usethis::use_data(dfs_player_comparison, ls_player_forecast_log, overwrite = TRUE)

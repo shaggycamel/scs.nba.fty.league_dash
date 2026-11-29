@@ -80,6 +80,22 @@ test_that("predicted status flips injured players on their return date", {
   )
 })
 
+test_that("the injury forecast lists likely absences with their probability", {
+  df <- tibble(
+    team_abbreviation = c("LAL", "LAL", "LAL", "BOS", "BOS"),
+    opponent = c("BOS", "BOS", "BOS", "LAL", "LAL"),
+    game_date = as.Date(c("2026-12-01", "2026-12-01", "2026-12-01", "2026-11-30", "2026-12-01")),
+    player_name = c("Ann", "Bob", "Cyd", "Dee", "Eve"),
+    p_play = c(0.2, 0.4, 0.8, 0.9, 0.9)
+  )
+
+  out <- injury_forecast_rows(df, as.Date("2026-11-29"))
+
+  expect_named(out, "LAL")
+  expect_equal(out$LAL$player_names, "Ann (80%), Bob (60%)")
+  expect_equal(out$LAL$game_date, as.Date("2026-12-01"))
+})
+
 test_that("the next-game status uses the earliest upcoming game", {
   df <- tibble(
     player_id = c(1L, 1L, 2L),

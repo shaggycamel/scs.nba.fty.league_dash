@@ -63,3 +63,19 @@ next_game_injury_status <- function(df, cur_date) {
     slice_min(game_date, by = player_id, with_ties = FALSE) |>
     select(player_id, inj_status_pred)
 }
+
+
+INJURY_OUT_PLAY_MAX <- 0.5
+
+injury_forecast_rows <- function(df, build_date, max_play = INJURY_OUT_PLAY_MAX) {
+  rows <- df |>
+    filter(game_date > build_date, p_play < max_play) |>
+    arrange(team_abbreviation, game_date, p_play) |>
+    summarise(
+      player_names = str_c(player_name, " (", round(100 * (1 - p_play)), "%)", collapse = ", "),
+      .by = c(team_abbreviation, opponent, game_date)
+    ) |>
+    rename(team = team_abbreviation)
+
+  split(rows, as.character(rows$team))
+}

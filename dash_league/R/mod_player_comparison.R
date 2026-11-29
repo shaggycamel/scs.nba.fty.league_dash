@@ -1,3 +1,18 @@
+comparison_default_sort <- function(columns, saved_sort = NULL) {
+  saved_sort <- saved_sort[names(saved_sort) %in% columns]
+
+  if (length(saved_sort) > 0) {
+    return(saved_sort)
+  }
+
+  if ("fty_pts" %in% columns) {
+    list(fty_pts = "desc")
+  } else {
+    list(min = "desc")
+  }
+}
+
+
 #' player_comparison UI Function
 #'
 #' @description A shiny Module.
@@ -34,7 +49,7 @@ mod_player_comparison_ui <- function(id) {
         radioButtons(
           ns("window"),
           "Window",
-          choices = c("7" = "7", "15" = "15", "30" = "30", "P" = "predicted"),
+          choices = c("7" = "7", "15" = "15", "30" = "30", "P" = "predicted", "PN" = "next"),
           inline = TRUE
         ),
         sliderInput(ns("minute_filter"), "Minute Filter", min = 0, max = 50, value = 10, round = TRUE)
@@ -209,6 +224,8 @@ mod_player_comparison_server <- function(id, rv_carry_thru, rv_copy_teams) {
     cur_tbl_sort_order <- reactive(getReactableState("comparison_table", "sorted", session = session))
     observe(rv_tbl_sort_order(cur_tbl_sort_order())) |>
       bindEvent(cur_tbl_sort_order())
+    observe(rv_tbl_sort_order(NULL)) |>
+      bindEvent(rv_carry_thru$league_id, ignoreInit = TRUE)
 
     output$comparison_table <- renderReactable({
       # df creation
@@ -235,7 +252,7 @@ mod_player_comparison_server <- function(id, rv_carry_thru, rv_copy_teams) {
       col_fmt <- map(set_names(stat_cols), \(x) {
         colDef(style = function(value) {
           vals <- df[[x]][is.finite(df[[x]])]
-          if (value == if (x == "tov") min(vals, na.rm = TRUE) else max(vals, na.rm = TRUE)) {
+          if (is.finite(value) && length(vals) > 0 && value == if (x == "tov") min(vals) else max(vals)) {
             list(background = "lightgreen", fontWeight = "bold")
           }
         })
@@ -277,7 +294,7 @@ mod_player_comparison_server <- function(id, rv_carry_thru, rv_copy_teams) {
         pagination = FALSE,
         bordered = TRUE,
         highlight = TRUE,
-        defaultSorted = rv_tbl_sort_order(),
+        defaultSorted = comparison_default_sort(names(df), rv_tbl_sort_order()),
         defaultSortOrder = "desc",
         defaultColDef = colDef(
           align = "left",

@@ -37,9 +37,39 @@ test_that("module ui works", {
   }
 })
 
-test_that("the window selector offers a predicted mode", {
+test_that("points leagues default to fantasy points descending", {
+  expect_equal(
+    comparison_default_sort(c("player", "fty_pts", "min", "pts")),
+    list(fty_pts = "desc")
+  )
+})
+
+test_that("category leagues default to minutes descending", {
+  expect_equal(
+    comparison_default_sort(c("player", "min", "pts", "ast")),
+    list(min = "desc")
+  )
+})
+
+test_that("a saved sort wins when its column still exists", {
+  expect_equal(
+    comparison_default_sort(c("player", "fty_pts", "min"), list(min = "asc")),
+    list(min = "asc")
+  )
+})
+
+test_that("a saved sort is dropped when its column is gone", {
+  expect_equal(
+    comparison_default_sort(c("player", "min", "pts"), list(fty_pts = "desc")),
+    list(min = "desc")
+  )
+})
+
+test_that("the window selector offers predicted and next-game modes", {
   html <- htmltools::renderTags(mod_player_comparison_ui("test"))$html
 
   expect_match(html, ">P<", fixed = TRUE)
   expect_match(html, 'value="predicted"', fixed = TRUE)
+  expect_match(html, ">PN<", fixed = TRUE)
+  expect_match(html, 'value="next"', fixed = TRUE)
 })

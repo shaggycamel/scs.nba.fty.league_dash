@@ -22,6 +22,28 @@ details_injuries <- function() {
   )
 }
 
+details_forecast_log <- function() {
+  tibble(
+    game_date = as.Date(c("2026-11-25", "2026-11-27")),
+    opponent = c("MIA", "BOS"),
+    min = c(28, 30),
+    pts = c(18, 22),
+    ast = c(4, 6),
+    tov = c(2, 1)
+  )
+}
+
+details_injury_forecast <- function() {
+  list(
+    LAL = tibble(
+      team = "LAL",
+      opponent = "BOS",
+      game_date = as.Date("2026-12-01"),
+      player_names = "Dee (80%)"
+    )
+  )
+}
+
 details_depth <- function() {
   list(
     LAL = tibble(
@@ -52,34 +74,113 @@ render_details <- function(...) {
 }
 
 test_that("game logs carry fantasy points only in points leagues", {
-  local_pkg_data(ls_player_game_log = list("1" = details_game_log()))
+  local_pkg_data(
+    ls_player_game_log = list("1" = details_game_log()),
+    ls_player_forecast_log = list()
+  )
 
   points <- player_game_log_data(1L, c("pts", "ast"), details_weights(), is_points_league = TRUE)
-  expect_equal(names(points), c("game_date", "opponent", "fty_pts", "min", "pts", "ast"))
-  expect_equal(points$fty_pts, c(28, 8))
+  expect_equal(
+    names(points),
+    c("game_date", "opponent", "fty_pts", "min", "pts", "ast", "predicted")
+  )
+  expect_equal(points$fty_pts, c(8, 28))
 
   category <- player_game_log_data(1L, c("pts", "ast"), details_weights(), is_points_league = FALSE)
-  expect_equal(names(category), c("game_date", "opponent", "min", "pts", "ast"))
+  expect_equal(names(category), c("game_date", "opponent", "min", "pts", "ast", "predicted"))
+})
+
+test_that("future game log rows come first and are flagged", {
+  local_pkg_data(
+    ls_player_game_log = list("1" = details_game_log()),
+    ls_player_forecast_log = list("1" = details_forecast_log())
+  )
+
+  out <- player_game_log_data(1L, c("pts", "ast"), details_weights(), is_points_league = TRUE)
+
+  expect_equal(
+    out$game_date,
+    as.Date(c("2026-11-25", "2026-11-27", "2026-11-01", "2026-10-30"))
+  )
+  expect_equal(out$predicted, c(TRUE, TRUE, FALSE, FALSE))
+  expect_equal(out$fty_pts[1], 22)
+})
+
+test_that("future game log rows are rounded to whole numbers", {
+  future <- details_forecast_log() |>
+    mutate(min = min + 0.4, pts = pts + 0.6, ast = ast + 0.4, tov = tov + 0.4)
+
+  local_pkg_data(
+    ls_player_game_log = list("1" = details_game_log()),
+    ls_player_forecast_log = list("1" = future)
+  )
+
+  out <- player_game_log_data(1L, c("pts", "ast", "tov"), details_weights(), is_points_league = TRUE)
+
+  expect_equal(out$min[1:2], c(28, 30))
+  expect_equal(out$pts[1:2], c(19, 23))
+  expect_equal(out$ast[1:2], c(4, 6))
+  expect_equal(out$tov[1:2], c(2, 1))
+  expect_true(all(out$fty_pts[1:2] == round(out$fty_pts[1:2])))
 })
 
 test_that("game logs are empty for a player with no games", {
-  local_pkg_data(ls_player_game_log = list())
+  local_pkg_data(ls_player_game_log = list(), ls_player_forecast_log = list())
 
   expect_equal(nrow(player_game_log_data(99L, "pts", details_weights(), FALSE)), 0)
 })
 
 test_that("injury history is keyed by window and team", {
-  local_pkg_data(ls_injuries = details_injuries())
+  local_pkg_data(ls_injuries = details_injuries(), ls_injury_forecast = list())
 
   expect_equal(nrow(team_injury_data("7", "LAL")), 2)
   expect_equal(nrow(team_injury_data("15", "LAL")), 0)
   expect_equal(nrow(team_injury_data("7", "BOS")), 0)
 })
 
+test_that("future injury rows are prepended and flagged", {
+  local_pkg_data(
+    ls_injuries = details_injuries(),
+    ls_injury_forecast = details_injury_forecast()
+  )
+
+  out <- team_injury_data("7", "LAL")
+
+  expect_equal(nrow(out), 3)
+  expect_equal(out$game_date[1], as.Date("2026-12-01"))
+  expect_equal(out$player_names[1], "Dee (80%)")
+  expect_equal(out$predicted, c(TRUE, FALSE, FALSE))
+})
+
+test_that("the next-game window uses the 7-day injury history", {
+  local_pkg_data(
+    ls_player_game_log = list("1" = details_game_log()),
+    ls_player_forecast_log = list(),
+    ls_injuries = details_injuries(),
+    ls_injury_forecast = list()
+  )
+
+  html <- render_details(
+    "Ann",
+    "LAL",
+    1L,
+    "next",
+    c("pts", "ast"),
+    details_weights(),
+    TRUE,
+    depth = details_depth()
+  )
+
+  expect_match(html, "LAL Injury History", fixed = TRUE)
+  expect_match(html, "Ann, Bob", fixed = TRUE)
+})
+
 test_that("an expanded row shows the game log and injuries side by side in tabs", {
   local_pkg_data(
     ls_player_game_log = list("1" = details_game_log()),
-    ls_injuries = details_injuries()
+    ls_player_forecast_log = list(),
+    ls_injuries = details_injuries(),
+    ls_injury_forecast = list()
   )
 
   html <- render_details(
@@ -94,14 +195,41 @@ test_that("an expanded row shows the game log and injuries side by side in tabs"
   )
 
   expect_match(html, "Ann Game Log", fixed = TRUE)
-  expect_match(html, "LAL Last 7 Day Injury History", fixed = TRUE)
+  expect_match(html, "LAL Injury History", fixed = TRUE)
   expect_match(html, "LAL Depth Chart", fixed = TRUE)
   expect_match(html, "Ann, Bob", fixed = TRUE)
   expect_match(html, "fty_pts", fixed = TRUE)
 })
 
+test_that("predicted detail rows are highlighted", {
+  local_pkg_data(
+    ls_player_game_log = list("1" = details_game_log()),
+    ls_player_forecast_log = list("1" = details_forecast_log()),
+    ls_injuries = details_injuries(),
+    ls_injury_forecast = list()
+  )
+
+  html <- render_details(
+    "Ann",
+    "LAL",
+    1L,
+    "7",
+    c("pts", "ast"),
+    details_weights(),
+    TRUE,
+    depth = details_depth()
+  )
+
+  expect_match(html, "#f1e78e", fixed = TRUE)
+})
+
 test_that("an expanded row falls back to text when a player or injury list is missing", {
-  local_pkg_data(ls_player_game_log = list(), ls_injuries = list("7" = list()))
+  local_pkg_data(
+    ls_player_game_log = list(),
+    ls_player_forecast_log = list(),
+    ls_injuries = list("7" = list()),
+    ls_injury_forecast = list()
+  )
 
   html <- render_details(
     NA_character_,
@@ -121,7 +249,9 @@ test_that("an expanded row falls back to text when a player or injury list is mi
 test_that("expanded row tabs carry the Bootstrap 5 nav classes", {
   local_pkg_data(
     ls_player_game_log = list("1" = details_game_log()),
-    ls_injuries = details_injuries()
+    ls_player_forecast_log = list(),
+    ls_injuries = details_injuries(),
+    ls_injury_forecast = list()
   )
 
   old_theme <- shiny::shinyOptions()[["bootstrapTheme"]]

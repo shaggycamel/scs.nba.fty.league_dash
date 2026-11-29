@@ -1,25 +1,49 @@
 player_game_log_data <- function(player_id, cats, cat_weights, is_points_league) {
-  df_log <- pluck(
-    ls_player_game_log,
-    as.character(player_id),
-    .default = tibble(
-      game_date = as.Date(character()),
-      opponent = character(),
-      min = numeric()
-    )
+  empty_log <- tibble(
+    game_date = as.Date(character()),
+    opponent = character(),
+    min = numeric()
   )
+
+  future_log <- pluck(ls_player_forecast_log, as.character(player_id), .default = empty_log) |>
+    mutate(predicted = TRUE) |>
+    arrange(game_date)
+
+  history <- pluck(ls_player_game_log, as.character(player_id), .default = empty_log) |>
+    mutate(predicted = FALSE) |>
+    arrange(desc(game_date))
+
+  df_log <- bind_rows(future_log, history) |>
+    mutate(across(any_of(c("min", cats)), \(x) if_else(predicted, round(x), x)))
 
   if (is_points_league) {
     df_log$fty_pts <- calc_fty_points(df_log, cat_weights)
+    df_log$fty_pts <- if_else(df_log$predicted, round(df_log$fty_pts), df_log$fty_pts)
   }
 
   df_log |>
-    select(game_date, opponent, any_of("fty_pts"), min, any_of(cats))
+    select(game_date, opponent, any_of("fty_pts"), min, any_of(cats), predicted)
 }
 
 
 team_injury_data <- function(window, team) {
-  pluck(ls_injuries, as.character(window), as.character(team), .default = tibble())
+  empty_injury <- tibble(
+    team = character(),
+    opponent = character(),
+    game_date = as.Date(character()),
+    player_names = character()
+  )
+
+  history <- pluck(ls_injuries, as.character(window), as.character(team), .default = empty_injury) |>
+    filter(game_date <= cur_date) |>
+    mutate(predicted = FALSE) |>
+    arrange(desc(game_date))
+
+  future <- pluck(ls_injury_forecast, as.character(team), .default = empty_injury) |>
+    mutate(predicted = TRUE) |>
+    arrange(game_date)
+
+  bind_rows(future, history)
 }
 
 
@@ -44,8 +68,12 @@ details_table <- function(df, empty_text) {
     return(tags$p(empty_text))
   }
 
-  columns <- if ("player_names" %in% names(df)) {
-    list(player_names = colDef(minWidth = 1000))
+  columns <- list()
+  if ("player_names" %in% names(df)) {
+    columns$player_names <- colDef(minWidth = 1000)
+  }
+  if ("predicted" %in% names(df)) {
+    columns$predicted <- colDef(show = FALSE)
   }
 
   reactable(
@@ -58,7 +86,12 @@ details_table <- function(df, empty_text) {
       minWidth = 120,
       headerStyle = list(background = "#cce5ff")
     ),
-    columns = columns
+    columns = if (length(columns) == 0) NULL else columns,
+    rowStyle = function(index) {
+      if ("predicted" %in% names(df) && isTRUE(df$predicted[index])) {
+        list(background = "#f1e78e")
+      }
+    }
   )
 }
 
@@ -164,13 +197,17 @@ comparison_details_tabs <- function(
     )
   }
 
-  injury_window <- if (identical(as.character(window), "predicted")) "7" else as.character(window)
+  injury_window <- if (identical(as.character(window), "predicted") || identical(as.character(window), "next")) {
+    "7"
+  } else {
+    as.character(window)
+  }
 
   injuries <- if (is.na(team)) {
     tags$p("Team not found...")
   } else {
     tagList(
-      tags$h2(class = "title", str_c(team, " Last ", injury_window, " Day Injury History")),
+      tags$h2(class = "title", str_c(team, " Injury History")),
       details_table(team_injury_data(injury_window, team), "No Injuries")
     )
   }

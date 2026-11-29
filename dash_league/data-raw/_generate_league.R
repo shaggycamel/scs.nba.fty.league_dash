@@ -22,7 +22,11 @@ if (!exists("dfs_rolling_stats", inherits = FALSE)) {
   load(base_cache)
 }
 
-if (!exists("ls_team_depth", inherits = FALSE) || !"inj_status_pred" %in% names(dfs_rolling_stats[["7"]])) {
+if (
+  !exists("ls_team_depth", inherits = FALSE) ||
+    !exists("ls_injury_forecast", inherits = FALSE) ||
+    !"inj_status_pred" %in% names(dfs_rolling_stats[["7"]])
+) {
   stop("Base cache is stale; run _generate_base.R (or REBUILD_BASE=1) first")
 }
 
@@ -30,6 +34,7 @@ if (!exists("ls_team_depth", inherits = FALSE) || !"inj_status_pred" %in% names(
 usethis::use_data(
   ls_nba_teams,
   ls_injuries,
+  ls_injury_forecast,
   ls_team_depth,
   ls_player_game_log,
   overwrite = TRUE

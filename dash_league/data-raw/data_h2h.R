@@ -42,9 +42,10 @@ dfs_h2h_past <- dfs_fty_roster |>
 df_stat_forecast <-
   tbl(db_con, I("mod.player_stat_forecast_vw")) |>
   filter(season == cur_season, game_date >= cur_date) |>
-  select(player_id, game_id, minutes_if_plays, starts_with("pred_")) |>
+  select(player_id, game_id, prediction_date, minutes_if_plays, starts_with("pred_")) |>
   as_tibble() |>
   mutate(player_id = as.integer(player_id), game_id = as.integer(game_id)) |>
+  latest_forecast_per_game() |>
   forecast_box_score_stats()
 
 

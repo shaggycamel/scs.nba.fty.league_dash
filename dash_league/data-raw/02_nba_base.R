@@ -235,7 +235,7 @@ df_ns_injuries <-
 ls_injuries <-
   map(set_names(names(dfs_rolling_stats)), \(x) {
     df_ns_injuries |>
-      filter(game_date >= max(game_date) - days(x)) |>
+      filter(game_date >= cur_date - days(x), game_date <= cur_date) |>
       nest_by(team, .keep = TRUE) |>
       deframe()
   })
@@ -283,6 +283,9 @@ df_team_depth <-
     )
   )
 
+ls_injury_forecast <- injury_forecast_rows(df_team_depth, cur_date)
+
+
 ls_team_depth <-
   team_depth_snapshot(df_team_depth, cur_date) |>
   select(
@@ -328,6 +331,7 @@ save(
   dfs_rolling_stats,
   ls_nba_teams,
   ls_injuries,
+  ls_injury_forecast,
   ls_team_depth,
   ls_player_game_log,
   file = file.path(cache_dir, "base.rda"),
