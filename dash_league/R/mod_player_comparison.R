@@ -12,6 +12,19 @@ comparison_default_sort <- function(columns, saved_sort = NULL) {
   }
 }
 
+# reactable calls onClick per body cell, so header clicks still sort. The nonce
+# makes a repeat click on the same player a new input value.
+detail_click_js <- function(input_id) {
+  JS(sprintf(
+    "function(rowInfo, column) {\n  Shiny.setInputValue('%s', rowInfo.row.player_id + '|' + Date.now(), {priority: 'event'});\n}",
+    input_id
+  ))
+}
+
+detail_click_player_id <- function(value) {
+  as.integer(str_split_i(as.character(value), "\\|", 1))
+}
+
 
 #' player_comparison UI Function
 #'
@@ -56,7 +69,8 @@ mod_player_comparison_ui <- function(id) {
       ),
       card(
         full_screen = TRUE,
-        shinycssloaders::withSpinner(reactableOutput(ns("comparison_table")), type = 1, color = "#133DEF")
+        shinycssloaders::withSpinner(reactableOutput(ns("comparison_table")), type = 1, color = "#133DEF"),
+        tags$p("Click a player to open details.", class = "small text-muted")
       ),
       fillable = TRUE
     )
@@ -303,19 +317,36 @@ mod_player_comparison_server <- function(id, rv_carry_thru, rv_copy_teams) {
           format = colFormat(digits = 1)
         ),
         columns = col_fmt,
-        onClick = "expand",
-        details = \(ix) {
-          comparison_details_tabs(
-            player_name = df$player[ix],
-            team = df$team[ix],
-            player_id = df$player_id[ix],
-            window = input$window,
-            cats = cats(),
-            cat_weights = cat_weights_pc(),
-            is_points_league = is_points_league()
-          )
-        }
+        onClick = detail_click_js(ns("detail_click")),
+        rowStyle = list(cursor = "pointer")
       )
+    })
+
+    observeEvent(input$detail_click, {
+      player_id <- detail_click_player_id(input$detail_click)
+      row <- df_comparison() |>
+        filter(player_id == .env$player_id) |>
+        slice(1)
+      req(nrow(row) == 1)
+
+      dialog <- modalDialog(
+        title = str_c(row$player_name, " - ", row$team),
+        comparison_details_tabs(
+          player_name = row$player_name,
+          team = row$team,
+          player_id = row$player_id,
+          window = input$window,
+          cats = cats(),
+          cat_weights = cat_weights_pc(),
+          is_points_league = is_points_league(),
+          compact = TRUE
+        ),
+        size = "xl",
+        easyClose = TRUE,
+        footer = modalButton("Close")
+      )
+
+      showModal(htmltools::tagAppendAttributes(dialog, class = "comparison-detail-modal"))
     })
   })
 }

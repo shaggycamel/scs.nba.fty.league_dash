@@ -31,6 +31,23 @@ app_ui <- function(request) {
        .navbar .nav-last-update {
          font-size: 0.7rem; font-weight: 400; opacity: 0.85;
          margin-left: 2rem; white-space: nowrap;
+       }
+       .details-table-scroll {
+         overflow-x: auto;
+       }
+       .details-table-scroll::-webkit-scrollbar {
+         -webkit-appearance: none;
+         height: 8px;
+       }
+       .details-table-scroll::-webkit-scrollbar-thumb {
+         background: #c3ccd6; border-radius: 4px;
+       }
+       .modal.comparison-detail-modal .modal-dialog {
+         max-width: min(95vw, 1800px);
+       }
+       .modal.comparison-detail-modal .modal-body {
+         height: min(70vh, 800px);
+         overflow-y: auto;
        }"
       )),
       tags$script(HTML(sprintf(

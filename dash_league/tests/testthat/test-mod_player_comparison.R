@@ -73,3 +73,16 @@ test_that("the window selector offers predicted and next-game modes", {
   expect_match(html, ">PN<", fixed = TRUE)
   expect_match(html, 'value="next"', fixed = TRUE)
 })
+
+test_that("a detail click payload yields the player id", {
+  expect_equal(detail_click_player_id("12345|1760000000000"), 12345L)
+  expect_true(is.na(detail_click_player_id(NA)))
+})
+
+test_that("the detail click handler targets the namespaced input with a nonce", {
+  js <- detail_click_js("player_comparison_1-detail_click")
+
+  expect_match(js, "player_comparison_1-detail_click", fixed = TRUE)
+  expect_match(js, "rowInfo.row.player_id", fixed = TRUE)
+  expect_match(js, "Date.now()", fixed = TRUE)
+})

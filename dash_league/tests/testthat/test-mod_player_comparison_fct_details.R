@@ -142,7 +142,7 @@ test_that("injury history is keyed by window and team", {
   expect_equal(nrow(team_injury_data("7", "BOS")), 0)
 })
 
-test_that("future injury rows are prepended and flagged", {
+test_that("injury rows order newest first, like the game log", {
   local_pkg_data(
     ls_injuries = details_injuries(),
     ls_injury_forecast = details_injury_forecast()
@@ -151,10 +151,10 @@ test_that("future injury rows are prepended and flagged", {
   out <- team_injury_data("7", "LAL")
 
   expect_equal(nrow(out), 4)
-  expect_equal(out$game_date[1:2], as.Date(c("2026-12-01", "2026-12-03")))
-  expect_equal(out$player_names[1:2], c("Dee (80%)", "Eve (70%)"))
+  expect_equal(out$game_date, as.Date(c("2026-12-03", "2026-12-01", "2026-11-01", "2026-10-30")))
+  expect_equal(out$player_names, c("Eve (70%)", "Dee (80%)", "Ann, Bob", "Cyd"))
   expect_equal(out$predicted, c(TRUE, TRUE, FALSE, FALSE))
-  expect_equal(out$next_game, c(TRUE, FALSE, FALSE, FALSE))
+  expect_equal(out$next_game, c(FALSE, TRUE, FALSE, FALSE))
 })
 
 test_that("the next-game window uses the 7-day injury history", {
@@ -281,6 +281,22 @@ test_that("expanded row tabs carry the Bootstrap 5 nav classes", {
   expect_match(links[[2]]$children[[1]]$attribs$class, "nav-link", fixed = TRUE)
   expect_match(links[[3]]$children[[1]]$attribs$class, "nav-link", fixed = TRUE)
   expect_match(as.character(links[[3]]$children[[1]]), "Depth Chart", fixed = TRUE)
+})
+
+test_that("compact detail tabs drop the inline expansion margin", {
+  local_pkg_data(
+    ls_player_game_log = list("1" = details_game_log()),
+    ls_player_forecast_log = list(),
+    ls_injuries = details_injuries(),
+    ls_injury_forecast = list()
+  )
+
+  args <- list("Ann", "LAL", 1L, "7", c("pts", "ast"), details_weights(), TRUE, depth = details_depth())
+  inline <- do.call(render_details, args)
+  compact <- do.call(render_details, c(args, list(compact = TRUE)))
+
+  expect_match(inline, "margin-left: 45px", fixed = TRUE)
+  expect_false(grepl("margin-left: 45px", compact, fixed = TRUE))
 })
 
 test_that("the depth chart lists every position and ranks by expected minutes", {

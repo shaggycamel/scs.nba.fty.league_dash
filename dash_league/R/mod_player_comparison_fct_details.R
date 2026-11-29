@@ -62,7 +62,8 @@ team_injury_data <- function(window, team) {
       mutate(next_game = FALSE)
   }
 
-  bind_rows(future, history)
+  bind_rows(future, history) |>
+    arrange(desc(game_date))
 }
 
 
@@ -88,8 +89,11 @@ details_table <- function(df, empty_text) {
   }
 
   columns <- list()
+  if ("game_date" %in% names(df)) {
+    columns$game_date <- colDef(minWidth = 130, style = list(whiteSpace = "nowrap"))
+  }
   if ("player_names" %in% names(df)) {
-    columns$player_names <- colDef(minWidth = 1000)
+    columns$player_names <- colDef(minWidth = 1200, style = list(whiteSpace = "normal"))
   }
   if ("predicted" %in% names(df)) {
     columns$predicted <- colDef(show = FALSE)
@@ -98,24 +102,27 @@ details_table <- function(df, empty_text) {
     columns$next_game <- colDef(show = FALSE)
   }
 
-  reactable(
-    df,
-    pagination = TRUE,
-    defaultPageSize = 5,
-    fullWidth = FALSE,
-    defaultColDef = colDef(
-      align = "left",
-      minWidth = 120,
-      headerStyle = list(background = "#cce5ff")
-    ),
-    columns = if (length(columns) == 0) NULL else columns,
-    rowStyle = function(index) {
-      if ("next_game" %in% names(df) && isTRUE(df$next_game[index])) {
-        list(background = PREDICTED_NEXT_GAME_BG)
-      } else if ("predicted" %in% names(df) && isTRUE(df$predicted[index])) {
-        list(background = PREDICTED_FUTURE_GAME_BG)
+  tags$div(
+    class = "details-table-scroll",
+    reactable(
+      df,
+      pagination = TRUE,
+      defaultPageSize = 5,
+      fullWidth = FALSE,
+      defaultColDef = colDef(
+        align = "left",
+        minWidth = 110,
+        headerStyle = list(background = "#cce5ff")
+      ),
+      columns = if (length(columns) == 0) NULL else columns,
+      rowStyle = function(index) {
+        if ("next_game" %in% names(df) && isTRUE(df$next_game[index])) {
+          list(background = PREDICTED_NEXT_GAME_BG)
+        } else if ("predicted" %in% names(df) && isTRUE(df$predicted[index])) {
+          list(background = PREDICTED_FUTURE_GAME_BG)
+        }
       }
-    }
+    )
   )
 }
 
@@ -185,7 +192,7 @@ team_depth_chart <- function(player_id, team, depth = ls_team_depth) {
   tagList(
     tags$h2(class = "title", str_c(team, " Depth Chart"), opponent_label),
     tags$div(
-      style = "border: 1px solid #e6e6e6; padding: 8px; max-width: 900px;",
+      style = "border: 1px solid #e6e6e6; padding: 8px; max-width: 900px; margin-left: auto; margin-right: auto;",
       tags$div(
         style = str_c(
           "display: grid; grid-template-columns: repeat(",
@@ -207,6 +214,7 @@ comparison_details_tabs <- function(
   cats,
   cat_weights,
   is_points_league,
+  compact = FALSE,
   depth = ls_team_depth
 ) {
   game_log <- if (is.na(player_name)) {
@@ -243,7 +251,11 @@ comparison_details_tabs <- function(
   }
 
   tags$div(
-    style = "margin-left: 45px; margin-top: 10px; margin-bottom: 30px;",
+    style = if (compact) {
+      "margin-bottom: 30px;"
+    } else {
+      "margin-left: 45px; margin-top: 10px; margin-bottom: 30px;"
+    },
     apply_render_hooks(
       bslib::navset_tab(
         nav_panel("Game Log", game_log),
