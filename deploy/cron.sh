@@ -21,11 +21,16 @@
 # dashboard:<slug> per league, and dashboard:entry when BUILD_ENTRY=1. Every row
 # records source (this repo's name, from the git remote) and job_kickoff (the run
 # start, shared by all rows of the run). Logging is best-effort and needs a
-# write-capable section (NBA_UPDATE_LOG_SECTION, default cockroach-write); it
+# write-capable section (NBA_UPDATE_LOG_SECTION, default jetson-write; pass
+# cockroach-write explicitly to use the pre-cutover frozen database); it
 # never fails the deploy.
 #
+# Both NBA_DB_SECTION (default jetson-read) and NBA_UPDATE_LOG_SECTION default
+# to the Jetson here, because CockroachDB froze at the 2026-11-14 cutover and no
+# longer holds the mod.* layer the build reads.
+#
 # The data build reads the public view layer through kobe_public; the raw tables
-# it used to read are private. Logging still uses NBA_UPDATE_LOG_SECTION.
+# it used to read are private.
 
 # ── Config ────────────────────────────────────────────────────────────────────
 
@@ -99,6 +104,12 @@ PROVISION="${PROVISION:-0}"
 SKIP_BASE="${SKIP_BASE:-0}"
 BASE_CACHE="${BASE_CACHE:-${REPO_DIR}/dash_league/data-raw/cache/base.rda}"
 
+# Analytics lives on the Jetson; Cockroach froze at the 2026-11-14 cutover and
+# no longer holds mod.*, so a manual run must not fall back to it.
+NBA_DB_SECTION="${NBA_DB_SECTION:-jetson-read}"
+NBA_UPDATE_LOG_SECTION="${NBA_UPDATE_LOG_SECTION:-jetson-write}"
+export NBA_DB_SECTION NBA_UPDATE_LOG_SECTION
+
 DOCKERHUB_TOKEN="${DOCKERHUB_TOKEN:-}"
 HUGGINGFACE_TOKEN="${HUGGINGFACE_TOKEN:-}"
 
@@ -155,8 +166,8 @@ run_r() {
   docker run --rm \
     -e HOME=/root \
     -e RENV_CONFIG_AUTOLOADER_ENABLED=FALSE \
-    -e NBA_DB_SECTION="${NBA_DB_SECTION:-cockroach-read}" \
-    -e NBA_UPDATE_LOG_SECTION="${NBA_UPDATE_LOG_SECTION:-cockroach-write}" \
+    -e NBA_DB_SECTION \
+    -e NBA_UPDATE_LOG_SECTION \
     -e UPDATE_LOG_SOURCE="$UPDATE_LOG_SOURCE" \
     -e UPDATE_LOG_KICKOFF="${UPDATE_LOG_KICKOFF:-}" \
     -e DEPLOY_CADENCE="$DEPLOY_CADENCE" \
@@ -179,7 +190,7 @@ log_update() {
     printf '  · [dry-run] log %s (%s)\n' "$task" "$status"
     return 0
   fi
-  NBA_UPDATE_LOG_SECTION="${NBA_UPDATE_LOG_SECTION:-cockroach-write}" \
+  NBA_UPDATE_LOG_SECTION="$NBA_UPDATE_LOG_SECTION" \
     UPDATE_LOG_SOURCE="$UPDATE_LOG_SOURCE" \
     UPDATE_LOG_KICKOFF="$UPDATE_LOG_KICKOFF" \
     DEPLOY_CADENCE="$DEPLOY_CADENCE" \
