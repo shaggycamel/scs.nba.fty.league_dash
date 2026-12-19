@@ -252,13 +252,17 @@ already restarts Spaces.
 
 ## 7. Set customer passwords
 
-Passwords are stored hashed in `fty.customer.password_hash`. Set one per customer:
+Passwords are stored hashed in `fty.customer.password_hash` on CockroachDB. Set one per customer:
 
 ```bash
 cd ~/shaggy_camel_sports/nba/fty/league_dash
-NBA_DB_SECTION=cockroach-read NBA_SET_PASSWORD='<password>' \
+NBA_DB_SECTION=cockroach-write NBA_SET_PASSWORD='<password>' \
   Rscript scripts/set_customer_password.R <customer_email>
 ```
+
+For a new customer, use `nba/database/scripts/onboard_customer.py` instead — it
+also writes `fty.customer`, `fty.customer_league` and the Jetson registration.
+See `nba/database/docs/CUSTOMER_ONBOARDING.md`.
 
 `scripts/` is git-ignored; if it is missing, it was not synced (it is intentionally
 not versioned).

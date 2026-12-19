@@ -78,10 +78,13 @@ Full runbook: `docs/NUC_DEPLOY.md` (load on demand — do not preload).
   deploy tokens in `~/.config/scs_deploy.env` (mode 600); the handoff key in
   `~/.config/scs_hf_league_deploy.ini` (mode 600); e2e creds in
   `~/.config/scs_e2e.env`.
-- Customer logins live in `fty.customer` (`email`, `password_hash`). E2E can
-  iterate customers from `e2e/export_customers.R`; the shared test password comes
-  from `~/.config/scs_e2e.env` or a git-ignored accounts file, never committed.
-  Hashes are one-way; verify candidates with `core::verify_password`.
+- Customer logins live in `fty.customer` (`email`, `password_hash`) on CockroachDB.
+  Onboarding a customer writes both databases — follow
+  `nba/database/docs/CUSTOMER_ONBOARDING.md` and use
+  `nba/database/scripts/onboard_customer.py`. E2E can iterate customers from
+  `e2e/export_customers.R`; the shared test password comes from
+  `~/.config/scs_e2e.env` or a git-ignored accounts file, never committed. Hashes
+  are one-way; verify candidates with `core::verify_password`.
 - `NBA_DB_SECTION` selects the build-time/local database. Space runtime uses
   `NBA_HANDOFF_SECRET` and `NBA_REQUIRE_HANDOFF`. The current season is defined
   only by `core::nba_season()`; do not set `NBA_SEASON` on Spaces.
@@ -89,7 +92,8 @@ Full runbook: `docs/NUC_DEPLOY.md` (load on demand — do not preload).
   `NBA_HANDOFF_SECRET` must be identical on the entry and every league Space.
 - `scripts/` is git-ignored. It holds `set_customer_password.R` (sets
   `fty.customer.password_hash`); run from the repo root with `NBA_DB_SECTION`
-  selecting the DB (local `postgres`, hosted `cockroach-read`/`-write`).
+  selecting the DB (local `postgres`, hosted `cockroach-write` — `-read` cannot
+  update).
 - Customer login: `core::verify_password` handles bcrypt / pbkdf2 / argon2. The
   hosted entry authenticates against CockroachDB; local `postgres` can hold a
   different hash, so a password set locally may not work on HF.
